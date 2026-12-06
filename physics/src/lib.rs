@@ -15,6 +15,7 @@ pub use crate::cleanup::{CleanupAppExt, CleanupHooks, WorldObject};
 
 // Domain-specific modules
 pub mod cargo;
+pub mod field;
 pub mod fluid;
 pub mod graph;
 pub mod reaction;

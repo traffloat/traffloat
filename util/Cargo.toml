@@ -12,6 +12,7 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+traffloat-macro-util = { workspace = true }
 traffloat-proto = { workspace = true }
 
 bevy = { workspace = true, features = ["serialize"] }
@@ -22,6 +23,12 @@ itertools = "0.15.0"
 serde = { version = "1.0.228", features = ["derive"] }
 strum = { version = "0.28.0", features = ["derive"] }
 tracing = "0.1.44"
+snafu = { version = "0.9.2", optional = true }
+enum_dispatch = { version = "0.3.13", optional = true }
+rand_xorshift = { version = "0.5.0", optional = true }
+rand = { version = "0.10.4", optional = true }
+num-traits = { version = "0.2.19", optional = true }
 
 [features]
+noise = ["dep:snafu", "dep:enum_dispatch", "dep:rand", "dep:rand_xorshift", "dep:num-traits"]
 testing = []

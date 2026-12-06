@@ -1,0 +1,23 @@
+[package]
+name = "traffloat-npl"
+version.workspace = true
+authors.workspace = true
+repository.workspace = true
+license.workspace = true
+rust-version.workspace = true
+edition.workspace = true
+
+[dependencies]
+traffloat-util = { workspace = true, features = ["noise"] }
+
+foldhash = "0.2.0"
+ordered-float = "5.5.1"
+miette = { version = "7.6.0", features = ["fancy"] }
+logos = "0.16.1"
+snafu = "0.9.2"
+enum-map = "3.1.0"
+strum = { version = "0.28.0", features = ["derive"] }
+either = "1.19.0"
+
+[lints]
+workspace = true

@@ -5,7 +5,9 @@ members = [
     "proto",
     "physics",
     "scene",
-    "client", "tools",
+    "client",
+    "tools",
+    "tools/npl",
 ]
 resolver = "3"
 
@@ -25,6 +27,7 @@ bevy = { version = "0.20", default-features = false, features = [
 
 traffloat-macro-util = { version = "0.0.4", default-features = false, path = "macro-util" }
 traffloat-util = { version = "0.0.4", default-features = false, path = "util" }
+traffloat-npl = { version = "0.0.4", default-features = false, path = "tools/npl" }
 traffloat-proto = { version = "0.0.4", default-features = false, path = "proto" }
 traffloat-physics = { version = "0.0.4", default-features = false, path = "physics" }
 traffloat-scene = { version = "0.0.4", default-features = false, path = "scene" }
@@ -73,6 +76,9 @@ match_same_arms = "allow"
 
 # match Some/None is more explicit than if let.
 single_match_else = "allow"
+
+# Moving items further away from the immediate usage location isn't any less confusing.
+items_after_statements = "allow"
 
 # Allowed during dev, checked during precommit
 dbg_macro = "allow"
