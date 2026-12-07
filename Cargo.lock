@@ -7367,6 +7367,7 @@ dependencies = [
  "clap",
  "image",
  "indexmap",
+ "rayon",
  "rootcause",
  "serde_json",
  "traffloat-npl",

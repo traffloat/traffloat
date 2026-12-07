@@ -39,6 +39,7 @@ impl Plugin for Plug {
         app.add_plugins(graph::Plug);
         app.add_plugins(cargo::Plug);
         app.add_plugins(fluid::Plug);
+        app.add_plugins(field::Plug);
         app.add_plugins(resident::Plug);
         app.add_plugins(vehicle::Plug);
         app.add_plugins(reactor::Plug);

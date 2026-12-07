@@ -18,6 +18,7 @@ serde_json = "1.0.150"
 zstd = "0.13.3"
 image = { version = "0.25.10", optional = true }
 traffloat-npl = { workspace = true, optional = true }
+rayon = "1.12.0"
 
 [features]
 default = ["noise-image", "noise-compile"]

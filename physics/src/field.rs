@@ -26,12 +26,12 @@ types::define_type! {
 pub struct Def {
     pub name:      String,
     #[reflect(ignore)]
-    pub generator: noise::NonValidatedPipeline,
-    /// Some effects are defined in the field definition.
-    /// Others may be defined in reactions.
+    pub generator: noise::ValidatedPipeline,
     pub effects:   Vec<Effect>,
 }
 
+/// Some effects are defined in the field definition.
+/// Others may be defined in reactions.
 #[derive(Debug, Clone, Serialize, Deserialize, Reflect)]
 pub enum Effect {
     VehicleDragConstant { multiplier: f32 },

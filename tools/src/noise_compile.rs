@@ -40,7 +40,11 @@ impl Command {
         };
         serde_json::to_writer(writer, &pipeline.pipeline()).context("Failed to write output")?;
 
-        eprintln!("Compiled pipeline with {} instructions using {} registers", pipeline.pipeline().entries.len(), pipeline.num_registers());
+        eprintln!(
+            "Compiled pipeline with {} instructions using {} registers",
+            pipeline.pipeline().entries.len(),
+            pipeline.num_registers()
+        );
 
         Ok(())
     }

@@ -5,6 +5,7 @@ use std::{fs, io};
 
 use clap::builder::TypedValueParser;
 use image::{GrayImage, Luma};
+use rayon::iter::{IndexedParallelIterator, ParallelIterator};
 use rootcause::prelude::ResultExt;
 use traffloat_util::noise;
 
@@ -65,60 +66,74 @@ impl Command {
 
         let mut pipeline = noise::ValidatedPipeline::new(input).context("Invalid pipeline")?;
         pipeline.seed(self.seed);
-        let mut buffer = pipeline.new_data();
 
         let mut image = GrayImage::new(width, height);
-        let mut actual_extrema = (f32::INFINITY, f32::NEG_INFINITY);
 
-        let mut eval_time = Duration::ZERO;
-        let mut eval_count = 0;
+        let eval_wall_start = Instant::now();
 
-        for img_y in 0..height {
-            let world_y = self.min.1 + (img_y as f32) * y_freq;
+        let (eval_time, eval_count, min_value, max_value) = image
+            .par_enumerate_pixels_mut()
+            .chunks(1024)
+            .map(|pixels| {
+                let mut eval_time = Duration::ZERO;
+                let mut eval_count = 0;
 
-            let vectors: Vec<_> = (0..width)
-                .map(|img_x| {
-                    let world_x = self.min.0 + (img_x as f32) * x_freq;
-                    noise::Vec3::new(world_x, world_y, self.z)
-                })
-                .collect();
-            buffer.set_num_coords(vectors.len());
+                let mut min_value = f32::INFINITY;
+                let mut max_value = f32::NEG_INFINITY;
 
-            let start_eval = Instant::now();
-            pipeline.evaluate(&vectors, &mut buffer);
-            eval_time += start_eval.elapsed();
-            eval_count += vectors.len();
+                let mut buffer = pipeline.new_data();
 
-            let values = &*buffer
-                .get_mut(pipeline.output_registers[0])
-                .expect("pipeline has been validated");
+                let vectors: Vec<_> = pixels
+                    .iter()
+                    .map(|&(img_x, img_y, _)| {
+                        let world_x = self.min.0 + (img_x as f32) * x_freq;
+                        let world_y = self.min.1 + (img_y as f32) * y_freq;
+                        noise::Vec3::new(world_x, world_y, self.z)
+                    })
+                    .collect();
+                buffer.set_num_coords(vectors.len());
 
-            for img_x in 0..width {
-                let f = values[img_x as usize];
-                actual_extrema.0 = actual_extrema.0.min(f);
-                actual_extrema.1 = actual_extrema.1.max(f);
+                let start_eval = Instant::now();
+                pipeline.evaluate(&vectors, &mut buffer);
+                eval_time += start_eval.elapsed();
+                eval_count += vectors.len();
 
-                let lerp = (f - self.min_amplitude) / (self.max_amplitude - self.min_amplitude);
-                let clamped = lerp.clamp(0.0, 1.0);
-                let pixel_value = (clamped * 255.0).round() as u8;
-                image.put_pixel(img_x, img_y, Luma([pixel_value]));
-            }
-        }
+                let values = &*buffer
+                    .get_mut(pipeline.output_registers[0])
+                    .expect("pipeline has been validated");
 
-        if actual_extrema.0 < self.min_amplitude {
-            eprintln!(
-                "Actual minimum output is {}, clamped to {}",
-                actual_extrema.0, self.min_amplitude
+                for (index, (x, y, pixel)) in pixels.into_iter().enumerate() {
+                    let value = values[index];
+                    min_value = min_value.min(value);
+                    max_value = max_value.max(value);
+
+                    let lerp =
+                        (value - self.min_amplitude) / (self.max_amplitude - self.min_amplitude);
+                    let clamped = lerp.clamp(0.0, 1.0);
+                    let pixel_value = (clamped * 255.0).round() as u8;
+                    pixel.0 = [pixel_value];
+                }
+
+                (eval_time, eval_count, min_value, max_value)
+            })
+            .reduce(
+                || (Duration::ZERO, 0, f32::INFINITY, f32::NEG_INFINITY),
+                |a, b| (a.0 + b.0, a.1 + b.1, a.2.min(b.2), a.3.max(b.3)),
             );
+        let eval_wall_time = eval_wall_start.elapsed();
+        let eval_time_per_vector = eval_time.div_f32(eval_count as f32);
+
+        if min_value < self.min_amplitude {
+            eprintln!("Actual minimum output is {min_value}, clamped to {}", self.min_amplitude);
         }
-        if actual_extrema.1 > self.max_amplitude {
-            eprintln!(
-                "Actual maximum output is {}, clamped to {}",
-                actual_extrema.1, self.max_amplitude
-            );
+        if max_value > self.max_amplitude {
+            eprintln!("Actual maximum output is {max_value}, clamped to {}", self.max_amplitude);
         }
 
-        eprintln!("Finished sampling {eval_count} vectors in {eval_time:?} ({:?}/vector)", eval_time.div_f32(eval_count as f32));
+        eprintln!(
+            "Sampled {eval_count} vectors in {eval_wall_time:?} ({eval_time:?}.cpu) \
+             ({eval_time_per_vector:?}/vector)",
+        );
 
         let start_save = Instant::now();
         image.save(&self.output).context("Failed to save output image")?;

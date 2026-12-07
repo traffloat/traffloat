@@ -6,19 +6,24 @@ use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
 
+#[derive(Default)]
+struct FieldInfoLists {
+    input_fields:  Vec<TokenStream>,
+    output_fields: Vec<TokenStream>,
+    refmut_fields: Vec<TokenStream>,
+
+    param_infos:  Vec<TokenStream>,
+    output_infos: Vec<TokenStream>,
+    option_infos: Vec<TokenStream>,
+}
+
 pub fn pm2(input: TokenStream) -> syn::Result<TokenStream> {
     let syn::DeriveInput { data, generics, ident, .. } = syn::parse2(input)?;
     let syn::Data::Struct(data) = data else {
         return Err(syn::Error::new_spanned(ident, "NoiseFunction can only be derived on structs"));
     };
 
-    let mut input_fields = Vec::new();
-    let mut output_fields = Vec::new();
-    let mut refmut_fields = Vec::new();
-
-    let mut param_infos = Vec::new();
-    let mut output_infos = Vec::new();
-    let mut option_infos = Vec::new();
+    let mut info_lists = FieldInfoLists::default();
 
     let mut next_pos_opt = Some(0);
     let mut output_reg_count = 0usize;
@@ -52,107 +57,34 @@ pub fn pm2(input: TokenStream) -> syn::Result<TokenStream> {
         })
     }
 
-    for (field_index, field) in data.fields.iter().enumerate() {
+    for field in &data.fields {
         let field_ident = field.ident.as_ref().ok_or_else(|| {
             syn::Error::new(Span::call_site(), "NoiseFunction can only be derived on named structs")
         })?;
-        let field_ty = &field.ty;
 
-        let attr_option = test_attr::<OptionAttr>(&field.attrs, "option")?;
-        let attr_input = test_attr::<InOutAttr>(&field.attrs, "input")?;
-        let attr_output = test_attr::<InOutAttr>(&field.attrs, "output")?;
-        let attr_refmut = test_attr::<InOutAttr>(&field.attrs, "refmut")?;
-
-        let construct = match (attr_option, attr_input, attr_output, attr_refmut) {
-            (Some(attr), None, None, None) => {
-                let Some(type_) = attr.type_ else {
-                    return Err(syn::Error::new_spanned(
-                        field_ident,
-                        "option fields must mark the OptionType",
-                    ));
-                };
-                option_infos.push(quote! {
-                    OptionInfo {
-                        name: stringify!(#field_ident),
-                        ty: OptionType::#type_,
-                    }
-                });
-                if type_ == "Register" {
-                    quote_spanned! { field.span() =>
-                        reg_options.iter().find(|&&(k, _)| k == stringify!(#field_ident))
-                            .map(|&(_, v)| v)
-                            .ok_or_else(|| {
-                                format!("Missing required option `{}`", stringify!(#field_ident))
-                            })?
-                    }
-                } else if type_ == "FromStr" {
-                    quote_spanned! { field.span() =>
-                        str_options.iter().find(|&&(k, _)| k == stringify!(#field_ident))
-                            .map(|&(_, v)| v)
-                            .ok_or_else(|| {
-                                format!("Missing required option `{}`", stringify!(#field_ident))
-                            })?
-                            .parse::<#field_ty>()
-                            .map_err(|err| err.to_string())?
-                    }
-                } else {
-                    return Err(syn::Error::new_spanned(type_, "unknown option type"));
-                }
-            }
-            (None, Some(attr), None, None) => {
-                let variadic = attr.variadic;
-                input_fields.push(attr.push_register_ts(field_ident));
-                param_infos.push(quote_spanned! { field.span() =>
-                    ParamInfo {
-                        name: stringify!(#field_ident),
-                        variadic: #variadic,
-                        refmut: false,
-                    }
-                });
-
-                next_pos_arg(field.span(), field_ty, &mut next_pos_opt, variadic)?
-            }
-            (None, None, Some(attr), None) => {
-                output_fields.push(attr.push_register_ts(field_ident));
-                output_infos.push(quote_spanned! { field.span() =>
-                    OutputInfo {
-                        name: stringify!(#field_ident),
-                    }
-                });
-
-                let pos = output_reg_count;
+        let construct = handle_field(
+            field_ident,
+            field,
+            &mut info_lists,
+            |variadic| next_pos_arg(field.span(), &field.ty, &mut next_pos_opt, variadic),
+            || {
+                let ret = output_reg_count;
                 output_reg_count += 1;
-                quote_spanned! { field.span() =>
-                    *output_regs.get(#pos).ok_or_else(|| format!("Not enough outputs provided for function ({})", #pos))?
-                }
-            }
-            (None, None, None, Some(attr)) => {
-                refmut_fields.push(attr.push_register_ts(field_ident));
-                let variadic = attr.variadic;
-                param_infos.push(quote_spanned! { field.span() =>
-                    ParamInfo {
-                        name: stringify!(#field_ident),
-                        variadic: #variadic,
-                        refmut: true,
-                    }
-                });
-
-                next_pos_arg(field.span(), field_ty, &mut next_pos_opt, variadic)?
-            }
-            (None, None, None, None) => {
-                quote_spanned! { field.span() => Default::default() }
-            }
-            _ => {
-                return Err(syn::Error::new_spanned(
-                    field,
-                    "a field must be at most one of #[option] #[input], #[output] or #[refmut]",
-                ));
-            }
-        };
+                ret
+            },
+        )?;
         construct_fields.push(quote!(#field_ident: (#construct)));
     }
 
     let (impl_generics, type_generics, where_generics) = generics.split_for_impl();
+    let FieldInfoLists {
+        input_fields,
+        output_fields,
+        refmut_fields,
+        param_infos,
+        output_infos,
+        option_infos,
+    } = info_lists;
     Ok(quote! {
         impl #impl_generics FunctionTrait for #ident #type_generics #where_generics {
             fn collect_inputs(&self, registers: &mut Vec<Register>) {
@@ -186,6 +118,107 @@ pub fn pm2(input: TokenStream) -> syn::Result<TokenStream> {
                     }),
                 }
             }
+        }
+    })
+}
+
+fn handle_field(
+    field_ident: &syn::Ident,
+    field: &syn::Field,
+    lists: &mut FieldInfoLists,
+    mut next_pos_arg: impl FnMut(bool) -> syn::Result<TokenStream>,
+    mut next_output_reg: impl FnMut() -> usize,
+) -> syn::Result<TokenStream> {
+    let field_ty = &field.ty;
+
+    let attr_option = test_attr::<OptionAttr>(&field.attrs, "option")?;
+    let attr_input = test_attr::<InOutAttr>(&field.attrs, "input")?;
+    let attr_output = test_attr::<InOutAttr>(&field.attrs, "output")?;
+    let attr_refmut = test_attr::<InOutAttr>(&field.attrs, "refmut")?;
+
+    Ok(match (attr_option, attr_input, attr_output, attr_refmut) {
+        (Some(attr), None, None, None) => {
+            let Some(type_) = attr.type_ else {
+                return Err(syn::Error::new_spanned(
+                    field_ident,
+                    "option fields must mark the OptionType",
+                ));
+            };
+            lists.option_infos.push(quote! {
+                OptionInfo {
+                    name: stringify!(#field_ident),
+                    ty: OptionType::#type_,
+                }
+            });
+            if type_ == "Register" {
+                quote_spanned! { field.span() =>
+                    reg_options.iter().find(|&&(k, _)| k == stringify!(#field_ident))
+                        .map(|&(_, v)| v)
+                        .ok_or_else(|| {
+                            format!("Missing required option `{}`", stringify!(#field_ident))
+                        })?
+                }
+            } else if type_ == "FromStr" {
+                quote_spanned! { field.span() =>
+                    str_options.iter().find(|&&(k, _)| k == stringify!(#field_ident))
+                        .map(|&(_, v)| v)
+                        .ok_or_else(|| {
+                            format!("Missing required option `{}`", stringify!(#field_ident))
+                        })?
+                    .parse::<#field_ty>()
+                        .map_err(|err| err.to_string())?
+                }
+            } else {
+                return Err(syn::Error::new_spanned(type_, "unknown option type"));
+            }
+        }
+        (None, Some(attr), None, None) => {
+            let variadic = attr.variadic;
+            lists.input_fields.push(attr.push_register_ts(field_ident));
+            lists.param_infos.push(quote_spanned! { field.span() =>
+                ParamInfo {
+                    name: stringify!(#field_ident),
+                    variadic: #variadic,
+                    refmut: false,
+                }
+            });
+
+            next_pos_arg(variadic)?
+        }
+        (None, None, Some(attr), None) => {
+            lists.output_fields.push(attr.push_register_ts(field_ident));
+            lists.output_infos.push(quote_spanned! { field.span() =>
+                OutputInfo {
+                    name: stringify!(#field_ident),
+                }
+            });
+
+            let pos = next_output_reg();
+            quote_spanned! { field.span() =>
+                *output_regs.get(#pos).ok_or_else(|| format!("Not enough outputs provided for function ({})", #pos))?
+            }
+        }
+        (None, None, None, Some(attr)) => {
+            lists.refmut_fields.push(attr.push_register_ts(field_ident));
+            let variadic = attr.variadic;
+            lists.param_infos.push(quote_spanned! { field.span() =>
+                ParamInfo {
+                    name: stringify!(#field_ident),
+                    variadic: #variadic,
+                    refmut: true,
+                }
+            });
+
+            next_pos_arg(variadic)?
+        }
+        (None, None, None, None) => {
+            quote_spanned! { field.span() => Default::default() }
+        }
+        _ => {
+            return Err(syn::Error::new_spanned(
+                field,
+                "a field must be at most one of #[option] #[input], #[output] or #[refmut]",
+            ));
         }
     })
 }

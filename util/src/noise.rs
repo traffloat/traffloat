@@ -46,6 +46,7 @@ const MAX_REGISTERS: usize = 256;
 pub struct ValidatedPipeline {
     pipeline:             NonValidatedPipeline,
     num_registers:        usize,
+    /// This array is not necessarily disjoint.
     pub output_registers: [Register; 2],
 }
 
@@ -90,6 +91,25 @@ impl ValidatedPipeline {
     }
 }
 
+impl Serialize for ValidatedPipeline {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        self.pipeline.serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for ValidatedPipeline {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let pipeline = NonValidatedPipeline::deserialize(deserializer)?;
+        Self::new(pipeline).map_err(serde::de::Error::custom)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NonValidatedPipeline {
     pub entries:          Vec<PipelineEntry>,
@@ -101,12 +121,17 @@ impl NonValidatedPipeline {
         let mut max_register = 2;
         let mut inputs = Vec::new();
         let mut outputs = Vec::new();
+        let mut refmuts = Vec::new();
+
         for (function_index, entry) in self.entries.iter().enumerate() {
             inputs.clear();
             entry.function.collect_inputs(&mut inputs);
 
             outputs.clear();
             entry.function.collect_outputs(&mut outputs);
+
+            refmuts.clear();
+            entry.function.collect_refmuts(&mut refmuts);
 
             for registers in [&inputs, &outputs] {
                 for &register in registers {
@@ -124,8 +149,9 @@ impl NonValidatedPipeline {
                 return Err(ValidationError::AliasedRegister { function_index, register });
             }
 
-            outputs.sort();
-            if let Some(pair) = outputs.windows(2).find(|pair| pair[0] == pair[1]) {
+            let mut exclusive: Vec<_> = outputs.iter().chain(&refmuts).copied().collect();
+            exclusive.sort();
+            if let Some(pair) = exclusive.windows(2).find(|pair| pair[0] == pair[1]) {
                 return Err(ValidationError::AliasedRegister { function_index, register: pair[0] });
             }
         }
@@ -144,7 +170,8 @@ impl NonValidatedPipeline {
 #[derive(Debug, Clone, snafu::Snafu)]
 pub enum ValidationError {
     #[snafu(display(
-        "Register {register:?} is reused as both input and output in function {function_index}"
+        "Register {register:?} is used as a parameter in function {function_index} multiple times \
+         and not all inputs; only inputs may be reused."
     ))]
     AliasedRegister { function_index: usize, register: Register },
     #[snafu(display(

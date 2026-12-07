@@ -30,7 +30,8 @@ impl RegisterData {
 
     pub fn set_num_coords(&mut self, num_coords: usize) {
         self.num_coords = num_coords;
-        self.data.resize_with(self.num_coords * self.num_registers, || UnsafeCell::new(0.0));
+        self.data
+            .resize_with(self.num_coords.strict_mul(self.num_registers), || UnsafeCell::new(0.0));
     }
 
     pub fn set_num_registers(&mut self, num_registers: usize) {
