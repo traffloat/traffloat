@@ -1,0 +1,4 @@
+// TEST CASE: (1.5, 3.0, 5.0) -> (4.5, 7.25)
+a = in_x.Add(in_y)
+out_x = a
+out_y = Mul(a, 0.5).Add(in_t)

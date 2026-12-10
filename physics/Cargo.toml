@@ -14,7 +14,7 @@ workspace = true
 [dependencies]
 traffloat-proto = { workspace = true }
 traffloat-macro-util = { workspace = true }
-traffloat-util = { workspace = true }
+traffloat-util = { workspace = true, features = ["noise"] }
 
 bevy = { workspace = true, features = ["serialize"] }
 ciborium = "0.2.2"

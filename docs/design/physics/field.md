@@ -38,8 +38,8 @@ Examples:
 
 ### Terrain generation patterns
 
-The game generates field magnitudes by Perlin noise.
-Field types can apply transformations on Perlin noise output.
+The game generates field magnitudes by simplex noise.
+Field types can apply transformations on simplex noise output.
 
 ## Detection and research
 

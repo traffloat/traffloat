@@ -8,12 +8,22 @@ rust-version.workspace = true
 edition.workspace = true
 
 [dependencies]
+traffloat-util = { workspace = true, optional = true }
+
 ciborium = "0.2.2"
 clap = { version = "4.6.1", features = ["cargo", "derive", "env", "unstable-markdown"] }
 indexmap = { version = "2.14.0", features = ["serde"] }
 rootcause = "0.13.0"
 serde_json = "1.0.150"
 zstd = "0.13.3"
+image = { version = "0.25.10", optional = true }
+traffloat-npl = { workspace = true, optional = true }
+rayon = "1.12.0"
+
+[features]
+default = ["noise-image", "noise-compile"]
+noise-image = ["traffloat-util/noise", "dep:image"]
+noise-compile = ["traffloat-util/noise", "dep:traffloat-npl"]
 
 [lints]
 workspace = true

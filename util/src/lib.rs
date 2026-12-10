@@ -21,6 +21,9 @@ pub use try_log::{
 mod merge_sort;
 pub use merge_sort::{MergeSortedItem, merge_sorted};
 
+#[cfg(feature = "noise")]
+pub mod noise;
+
 mod throttle;
 pub use throttle::Throttle;
 

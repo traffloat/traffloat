@@ -102,3 +102,11 @@ pub fn fan_out(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 }
 
 mod fan_out;
+
+/// Derives `traffloat_util::noise::FunctionTrait` from a struct.
+#[proc_macro_derive(NoiseFunction, attributes(input, output, refmut, option))]
+pub fn noise_function(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    noise_function::pm2(input.into()).unwrap_or_else(syn::Error::into_compile_error).into()
+}
+
+mod noise_function;
