@@ -1,8 +1,18 @@
-use std::f32::consts::{E, LN_2, PI};
-
 use traffloat_util::noise::{Vec2, Vec3};
 
-fn test_e2e(code: &str, tests: &[(Vec3, Vec2)]) {
+#[rstest::rstest]
+fn e2e(
+    #[files("src/compiler/fixtures/*.npl")]
+    #[mode = str]
+    code: &str,
+) {
+    let mut tests = Vec::new();
+    for case_line in code.lines() {
+        if let Some(case) = case_line.strip_prefix("// TEST CASE: ") {
+            tests.push(parse_test_case_line(case));
+        }
+    }
+
     let ctx = crate::parse(code.into(), "test").unwrap();
     let pipeline = crate::compile(ctx).unwrap();
     if option_env!("DEBUG_PIPELINE").is_some() {
@@ -22,57 +32,25 @@ fn test_e2e(code: &str, tests: &[(Vec3, Vec2)]) {
     }
 }
 
-#[test]
-fn simple_fcall() {
-    test_e2e(
-        r"
-            out_x = in_x.Add(in_y)
-            out_y = Mul(in_x, in_t)
-        ",
-        &[(Vec3::new(1.5, 3.0, 5.0), Vec2::new(4.5, 7.5))],
-    );
-}
+fn parse_test_case_line(line: &str) -> (Vec3, Vec2) {
+    let line = line.strip_prefix('(').unwrap();
+    let (in_x, line) = line.trim_start().split_once(',').unwrap();
+    let (in_y, line) = line.trim_start().split_once(',').unwrap();
+    let (in_t, line) = line.trim_start().split_once(')').unwrap();
+    let line = line.trim_start().strip_prefix("->").unwrap();
+    let line = line.trim_start().strip_prefix("(").unwrap();
+    let (out_x, line) = line.trim_start().split_once(',').unwrap();
+    let (out_y, line) = line.trim_start().split_once(')').unwrap();
+    assert!(line.is_empty());
 
-#[test]
-fn literal_output() {
-    test_e2e(
-        r"
-            out_x = 1.0
-            out_y = 1.0
-        ",
-        &[(Vec3::ZERO, Vec2::new(1.0, 1.0))],
+    let input = Vec3::new(
+        in_x.trim_end().parse().unwrap(),
+        in_y.trim_end().parse().unwrap(),
+        in_t.trim_end().parse().unwrap(),
     );
-}
-
-#[test]
-fn reused_output() {
-    test_e2e(
-        r"
-            a = in_x.Add(in_y)
-            out_x = a
-            out_y = Mul(a, 0.5).Add(in_t)
-        ",
-        &[(Vec3::new(1.5, 3.0, 5.0), Vec2::new(4.5, 7.25))],
+    let output = Vec2::new(
+        out_x.trim_end().parse().unwrap(),
+        out_y.trim_end().parse().unwrap(),
     );
-}
-
-#[test]
-fn identity() {
-    test_e2e(
-        r"
-        out_x = in_x
-        out_y = in_y
-    ",
-        &[(Vec3::new(PI, E, LN_2), Vec2::new(PI, E))],
-    );
-}
-
-#[test]
-fn multi_output_direct() {
-    test_e2e(
-        r"
-        out_x, out_y = SinCos(in_x)
-    ",
-        &[(Vec3::new(PI, 0.1, 0.1), Vec2::new(0.0, -1.0))],
-    );
+    (input, output)
 }

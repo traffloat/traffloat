@@ -21,3 +21,6 @@ either = "1.19.0"
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+rstest = "0.29.1"

@@ -1,0 +1,2 @@
+// TEST CASE: (3.14159265, 42, 4.2) -> (0, -1)
+out_x, out_y = SinCos(in_x)
